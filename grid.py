@@ -84,6 +84,23 @@ def recover(table, chars):
     return cells
 
 
+def ruled_tables(page):
+    alternatives = None
+    for table in page.find_tables():
+        # Filled padding rectangles can masquerade as narrow empty columns.
+        first = table.rows[0].cells
+        if sum(bool(box and box[2]-box[0] < 6) for box in first) >= 4:
+            if alternatives is None:
+                alternatives = page.find_tables({"snap_x_tolerance": 6})
+            for other in alternatives:
+                if (len(other.rows) == len(table.rows)
+                        and all(abs(a-b) < 2 for a, b in zip(table.bbox, other.bbox))
+                        and anchors(other, other.extract())):
+                    table = other
+                    break
+        yield table
+
+
 def scan(filename, pages=None):
     tables = []
     with pdfplumber.open(filename) as doc:
@@ -93,7 +110,7 @@ def scan(filename, pages=None):
                 raise ValueError(f"Page {number} outside document")
             page = doc.pages[number-1]
             image = None
-            for index, table in enumerate(page.find_tables(), 1):
+            for index, table in enumerate(ruled_tables(page), 1):
                 if len(table.rows) < 2 or len(table.columns) < 2:
                     continue
                 cells = recover(table, page.chars)
