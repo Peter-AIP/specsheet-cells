@@ -61,11 +61,12 @@ class Review:
         self.editor.pack(fill="x")
         actions = ttk.Frame(left)
         actions.pack(fill="x", pady=(8, 0))
-        ttk.Button(actions, text="Apply edit", command=self.apply).pack(side="left")
+        ttk.Button(actions, text="Next cell", command=self.advance).pack(side="left")
         ttk.Button(actions, text="Restore original",
                    command=lambda: self.apply(True)).pack(side="left", padx=6)
         self.count = ttk.Label(actions)
         self.count.pack(side="right")
+        self.editor.bind("<<Modified>>", self.edited)
 
         panel = ttk.Frame(root)
         panel.pack(fill="both", expand=True)
@@ -81,7 +82,7 @@ class Review:
             -1 if e.delta > 0 else 1, "units"))
 
     def discard(self):
-        return not self.changed or messagebox.askyesno("Unsaved edits", "Discard applied edits?")
+        return not self.changed or messagebox.askyesno("Unsaved edits", "Discard edits?")
 
     def close(self):
         if self.discard():
@@ -119,7 +120,7 @@ class Review:
         self.list.delete(*self.list.get_children())
         self.canvas.delete("all")
         self.editor.delete("1.0", "end")
-        self.note.config(text="Select a cell. Apply edits before moving on.")
+        self.note.config(text="Select a cell to edit its value")
         self.photo = ImageTk.PhotoImage(self.table.image)
         self.canvas.create_image(0, 0, anchor="nw", image=self.photo)
         self.canvas.config(scrollregion=self.canvas.bbox("all"))
@@ -158,7 +159,9 @@ class Review:
         c = self.table.cells[self.current]
         self.editor.delete("1.0", "end")
         self.editor.insert("1.0", c.value)
-        self.note.config(text=f"{get_column_letter(c.col+1)}{c.row+1}  ·  Apply edits before moving on")
+        self.editor.edit_reset()
+        self.editor.edit_modified(False)
+        self.note.config(text=f"{get_column_letter(c.col+1)}{c.row+1}  ·  Edits are included on export")
         a, b, r, d = c.box
         sx = self.photo.width()/self.table.size[0]
         sy = self.photo.height()/self.table.size[1]
@@ -168,6 +171,18 @@ class Review:
         self.canvas.xview_moveto((a*sx-self.canvas.winfo_width()/3)/self.photo.width())
         self.canvas.yview_moveto((b*sy-self.canvas.winfo_height()/3)/self.photo.height())
 
+    def advance(self):
+        if self.current is not None:
+            following = self.list.next(str(self.current))
+            if following:
+                self.list.selection_set(following)
+                self.list.see(following)
+
+    def edited(self, event):
+        if self.editor.edit_modified():
+            self.editor.edit_modified(False)
+            self.apply()
+
     def apply(self, restore=False):
         if self.current is None:
             return
@@ -176,7 +191,8 @@ class Review:
         c.edit = None if restore or value == c.text else value
         self.changed = True
         self.display(self.current)
-        self.select()
+        if restore:
+            self.select()
 
     def export(self):
         path = filedialog.asksaveasfilename(defaultextension=".xlsx",
