@@ -1,5 +1,7 @@
 # Specsheet Cells
 
+**English** · [简体中文](README.zh-CN.md)
+
 Hardware engineers can turn ruled PDF datasheets into editable Excel tables, check uncertain values against the original page and follow a cell back to its source crop.
 
 ## Try it
